@@ -1136,7 +1136,7 @@
     </div>
 
     <!-- New Job Modal -->
-    <div class="modal-overlay" id="newJobModal" onclick="if(event.target===this) this.classList.remove('show')">
+    <div class="modal-overlay" id="newJobModal" onclick="closeNewJobModal(event)">
         <div class="modal-content" style="max-height: 85vh; max-width: 500px;">
             <div class="modal-drag-handle"></div>
             <button class="modal-close"
@@ -1299,7 +1299,53 @@
 
         let pipelineData = {};
         let allCustomers = [];
+        let allUsers = [];
         let currentStaffFilter = 'all';
+
+        function buildAssigneeOptions(selectedId) {
+            let opts = '<option value="">未設定</option>';
+            (allUsers || []).forEach(u => {
+                const sel = (selectedId && String(u.id) === String(selectedId)) ? 'selected' : '';
+                opts += `<option value="${utils.escapeHtml(u.id)}" ${sel}>${utils.escapeHtml(u.name || u.email || u.id)}</option>`;
+            });
+            return opts;
+        }
+
+        function normalizeCompanyNameForDup(str) {
+            return String(str || '')
+                .replace(/[\s　]/g, '')
+                .replace(/株式会社|有限会社|合同会社|\(株\)|（株）|㈱|\(有\)|（有）|㈲/g, '')
+                .toLowerCase();
+        }
+
+        function findDuplicateCustomersInPipeline(name, yamaNum = '') {
+            const list = (_cachedCustomers && _cachedCustomers.length) ? _cachedCustomers : (allCustomers || []);
+            const normName = normalizeCompanyNameForDup(name);
+            const cleanNum = String(yamaNum || '').trim();
+            if (!normName && !cleanNum) return [];
+            return list.filter(c => {
+                let fd = {};
+                try { fd = JSON.parse(c.form_data || '{}'); } catch (e) {}
+                const cNum = String(fd.yamabun_management_number || '').trim();
+                if (cleanNum && cNum && cNum === cleanNum) return true;
+                if (normName && normName.length >= 2) {
+                    const cNorm = normalizeCompanyNameForDup(c.name || '');
+                    if (cNorm && (cNorm === normName || cNorm.includes(normName) || normName.includes(cNorm))) return true;
+                }
+                return false;
+            });
+        }
+
+        function closeNewJobModal(e) {
+            const modal = document.getElementById('newJobModal');
+            if (e && e.target !== modal) return;
+            const hasInput = ['njName', 'njCompanyName', 'njContactName', 'njPhone', 'njAddress', 'njAmount']
+                .some(id => (document.getElementById(id)?.value || '').trim().length > 0);
+            if (e && hasInput) {
+                if (!confirm('入力中の内容があります。閉じると入力が消えますが、閉じますか？')) return;
+            }
+            modal.classList.remove('show');
+        }
 
         function renderStaffTabs() {
             const allNames = new Set();
@@ -1347,12 +1393,14 @@
                     console.warn("自動定期案件生成エラー:", e);
                 }
 
-                const [pData, cData] = await Promise.all([
+                const [pData, cData, uData] = await Promise.all([
                     RyubeeAPI.fetchPipeline(),
-                    RyubeeAPI.fetchCustomers()
+                    RyubeeAPI.fetchCustomers(),
+                    RyubeeAPI.fetchUsers().catch(() => [])
                 ]);
                 pipelineData = pData;
                 allCustomers = cData;
+                allUsers = uData || [];
                 renderStaffTabs();
                 renderPipeline();
             } catch (e) {
@@ -1752,6 +1800,7 @@
                         </div>
                         </div>
 
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                         <div class="form-group"><label>🚚 業務種別 (ドライバー指示用)</label>
                             <select id="yamabun_work_type_select">
                             <option value="" selected>未設定</option>
@@ -1760,6 +1809,12 @@
                             <option value="積込み">積込み</option>
                             <option value="定期回収">定期回収</option>
                             </select>
+                        </div>
+                        <div class="form-group"><label>👤 担当営業</label>
+                            <select id="assigned_to_new">
+                                ${buildAssigneeOptions(RyubeeAPI.currentUser()?.id || '')}
+                            </select>
+                        </div>
                         </div>
 
                         <div class="form-group"><label>📝 現場名（案件名）</label><input type="text" id="job_name" value=""></div>
@@ -1894,9 +1949,23 @@
             const notes = document.getElementById('notes').value;
 
             try {
-                // If no custId but customer details exist, create new customer
+                // If no custId but customer details exist, create new customer (with duplicate check)
                 // (「大型」などコード不要の場合は、既存顧客を選んでいない限り自動作成しない)
                 if (!custId && (custName || address) && fd.processing_category !== '大型') {
+                    const dups = findDuplicateCustomersInPipeline(custName, fd.yamabun_management_number);
+                    if (dups.length > 0) {
+                        const listStr = dups.slice(0, 5).map(d => {
+                            let dfd = {}; try { dfd = JSON.parse(d.form_data || '{}'); } catch(e){}
+                            const numTag = dfd.yamabun_management_number ? `[${dfd.yamabun_management_number}] ` : '';
+                            return `・${numTag}${d.name}${d.address ? '（' + d.address + '）' : ''}`;
+                        }).join('\n');
+                        const proceed = confirm(`⚠️ 似た顧客がすでに登録されています（${dups.length}件）：\n${listStr}\n\n既存顧客がある場合は「キャンセル」して「👤 お客様選択」から選んでください。\nこのまま新規顧客として登録してもよろしいですか？`);
+                        if (!proceed) {
+                            btn.disabled = false;
+                            btn.textContent = '新規登録する';
+                            return;
+                        }
+                    }
                     const cFd = {
                         contact_name: fd.contact_name,
                         email: fd.email,
@@ -1915,11 +1984,13 @@
                     _cachedCustomers = null; // force reload next time
                 }
 
+                const assignedToNew = document.getElementById('assigned_to_new')?.value || null;
                 const jobCreate = {
                     status: newStatus,
                     pipeline_stage: newStage,
                     job_type: newType,
                     job_name: newName,
+                    assigned_to: assignedToNew,
                     customer_id: custId || null,
                     customer_name: custName,
                     address: address,
@@ -2088,8 +2159,32 @@
         // ── Detail Drawer (Comments + Deal Amounts) ───
         function closeDrawer(e) {
             if (e && e.target !== document.getElementById('drawerOverlay')) return;
+            if (e) {
+                // 新規登録ドロワーを開いて入力途中の場合は背景クリックでの誤消失を防止
+                const newJobFormEl = document.getElementById('job_name');
+                if (newJobFormEl) {
+                    const hasAnyInput = ['job_name', 'customer_name', 'address', 'fd_contact_name', 'fd_phone', 'price_total', 'notes']
+                        .some(id => (document.getElementById(id)?.value || '').trim().length > 0);
+                    if (hasAnyInput) {
+                        if (!confirm('入力中の内容があります。このまま閉じると入力が消えますが、閉じますか？')) return;
+                    }
+                }
+            }
             document.getElementById('drawerOverlay').classList.remove('show');
             document.body.style.overflow = '';
+        }
+
+        async function deleteJobFromDrawer(jobId, jobName) {
+            const label = jobName ? `「${jobName}」` : 'この案件';
+            if (!confirm(`⚠️ ${label} を完全に削除しますか？\n（※この操作は取り消せません）`)) return;
+            try {
+                await RyubeeAPI.deleteJob(jobId);
+                closeDrawer();
+                await loadPipeline();
+                showToast('🗑 案件を削除しました');
+            } catch (e) {
+                alert('削除に失敗しました: ' + e.message);
+            }
         }
 
         async function openJobDetail(jobId) {
@@ -2212,6 +2307,7 @@
                         </div>
                         </div>
 
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                         <div class="form-group"><label>🚚 業務種別 (ドライバー指示用)</label>
                             <select id="yamabun_work_type_select_edit">
                             <option value="" ${!fd.yamabun_work_type?'selected':''}>未設定</option>
@@ -2220,6 +2316,12 @@
                             <option value="積込み" ${fd.yamabun_work_type==='積込み'?'selected':''}>積込み</option>
                             <option value="定期回収" ${fd.yamabun_work_type==='定期回収'?'selected':''}>定期回収</option>
                             </select>
+                        </div>
+                        <div class="form-group"><label>👤 担当営業</label>
+                            <select id="assigned_to_edit">
+                                ${buildAssigneeOptions(job.assigned_to || '')}
+                            </select>
+                        </div>
                         </div>
 
                         <div class="form-group"><label>📝 現場名（案件名）</label><input type="text" id="job_name_edit" value="${utils.escapeHtml(job.job_name||'')}"></div>
@@ -2431,8 +2533,15 @@
                         <button class="btn btn-xs btn-primary" onclick="postJobComment('${jobId}')">送信</button>
                     </div>
                 </div>
+
+                <!-- 案件削除エリア -->
+                <div style="margin-top:20px; padding-top:16px; border-top:1px dashed #FECACA; text-align:right;">
+                    <button type="button" onclick="deleteJobFromDrawer('${jobId}', '${utils.escapeHtml(job.job_name || job.customer_name || '').replace(/'/g, "\\'")}')" style="background:#FEF2F2; color:#DC2626; border:1px solid #FCA5A5; border-radius:8px; padding:8px 16px; font-size:0.82rem; font-weight:700; cursor:pointer;">🗑 この案件を削除</button>
+                </div>
             `;
             drawer.classList.add('show');
+            const dc = document.getElementById('drawerContent');
+            if (dc) dc.scrollTop = 0;
             if (!job.customer_id) {
                 populateCustomerDropdown();
             }
@@ -2509,11 +2618,13 @@
             const vol = document.getElementById('total_volume_m3_edit').value;
             const notes = document.getElementById('notes_edit').value;
 
+            const assignedToEdit = document.getElementById('assigned_to_edit')?.value || null;
             const jobUpdate = {
                 status: newStatus,
                 pipeline_stage: newStage,
                 job_type: newType,
                 job_name: newName,
+                assigned_to: assignedToEdit,
                 customer_id: custId || null,
                 customer_name: custName,
                 address: address,
@@ -2704,6 +2815,18 @@
                         return;
                     }
 
+                    const dups = findDuplicateCustomersInPipeline(name, '');
+                    if (dups.length > 0) {
+                        const listStr = dups.slice(0, 5).map(d => {
+                            let dfd = {}; try { dfd = JSON.parse(d.form_data || '{}'); } catch(e){}
+                            const numTag = dfd.yamabun_management_number ? `[${dfd.yamabun_management_number}] ` : '';
+                            return `・${numTag}${d.name}${d.address ? '（' + d.address + '）' : ''}`;
+                        }).join('\n');
+                        if (!confirm(`⚠️ 似た顧客がすでに登録されています（${dups.length}件）：\n${listStr}\n\nこのまま「${name}」様を新規登録してもよろしいですか？`)) {
+                            if (btn) { btn.disabled = false; btn.textContent = '紐づけ'; }
+                            return;
+                        }
+                    }
                     const cPayload = {
                         name: name,
                         address: '',

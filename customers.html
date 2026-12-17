@@ -114,12 +114,16 @@
         /* 回収カテゴリのコンパクトな行 */
         .collect-row {
             display: grid;
-            grid-template-columns: 100px 1fr 50px 70px 50px 1fr;
+            grid-template-columns: 110px 66px 70px 50px 75px 75px minmax(90px, 1fr) 28px;
             gap: 4px;
             align-items: center;
             padding: 5px 8px;
             border-radius: 6px;
             margin-bottom: 3px;
+            min-width: 590px;
+        }
+        .spot-label {
+            white-space: nowrap;
         }
         .collect-row .cr-label {
             font-size: 0.72rem;
@@ -140,13 +144,14 @@
         }
         .collect-header {
             display: grid;
-            grid-template-columns: 110px 55px 70px 50px 75px 75px 1fr 28px;
+            grid-template-columns: 110px 66px 70px 50px 75px 75px minmax(90px, 1fr) 28px;
             gap: 4px;
             padding: 0 8px 2px;
             font-size: 0.68rem;
             font-weight: 700;
             color: var(--text-tertiary);
             align-items: center;
+            min-width: 590px;
         }
         .industrial-row {
             display: grid;
@@ -455,6 +460,9 @@
             <p style="color: var(--text-secondary); font-size: 0.9rem;">顧客の登録・編集・契約管理</p>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" onclick="openCustomCsvModal()" style="background:#fff; border:1.5px solid #0EA5E9; color:#0369A1; font-weight:700; border-radius:8px; padding:6px 12px; font-size:0.82rem; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,0.05);">
+                📋 住所録・カスタムCSV
+            </button>
             <button class="btn btn-secondary btn-sm" onclick="exportCustomerMasterCSV()" style="background:#fff; border:1.5px solid #10B981; color:#047857; font-weight:700; border-radius:8px; padding:6px 12px; font-size:0.82rem; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,0.05);">
                 📥 顧客マスタCSV出力
             </button>
@@ -854,6 +862,76 @@
                     style="display:none; text-align:center; text-decoration:none; background:#34C759; color:#fff;"
                     target="_blank">📄 産廃契約書を作成</a>
                 <button class="btn btn-danger" id="deleteBtn" onclick="deleteCustomer()" style="display:none;">🗑 削除</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom CSV Export Modal -->
+    <div class="cust-modal-overlay" id="customCsvOverlay" onclick="if(event.target===this) closeCustomCsvModal()">
+        <div class="cust-modal" style="max-width:640px;">
+            <div class="modal-drag-handle"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 class="card-title" style="margin:0;">📋 住所録・カスタムCSV出力（1顧客＝1行）</h3>
+                <button type="button" onclick="closeCustomCsvModal()" style="background:#333;color:#fff;border:none;border-radius:16px;padding:4px 12px;font-size:0.8rem;cursor:pointer;font-weight:700;">✕</button>
+            </div>
+            <p style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:12px;">必要な項目だけを選んでスッキリした一覧CSV（宛名・住所録・締日別リスト等）を出力できます。</p>
+
+            <!-- 絞り込み条件 -->
+            <div style="background:var(--bg-secondary);padding:12px;border-radius:10px;margin-bottom:14px;">
+                <div style="font-size:0.8rem;font-weight:800;margin-bottom:8px;color:var(--text-primary);">🔍 出力対象の絞り込み</div>
+                <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:8px;margin-bottom:8px;">
+                    <div class="form-group" style="margin:0;">
+                        <label style="font-size:0.72rem;">締日</label>
+                        <select id="ccsvClosing" onchange="updateCustomCsvPreviewCount()" style="padding:6px;font-size:0.82rem;">
+                            <option value="all">すべて</option>
+                            <option value="31">月末</option>
+                            <option value="25">25日</option>
+                            <option value="20">20日</option>
+                            <option value="15">15日</option>
+                            <option value="10">10日</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label style="font-size:0.72rem;">支払方法</label>
+                        <select id="ccsvPayment" onchange="updateCustomCsvPreviewCount()" style="padding:6px;font-size:0.82rem;">
+                            <option value="all">すべて</option>
+                            <option value="振込">振込</option>
+                            <option value="自動引落し">自動引落し</option>
+                            <option value="集金">集金</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label style="font-size:0.72rem;">契約区分</label>
+                        <select id="ccsvContract" onchange="updateCustomCsvPreviewCount()" style="padding:6px;font-size:0.82rem;">
+                            <option value="all">すべて</option>
+                            <option value="subscription">定期契約のみ</option>
+                            <option value="spot">スポットのみ</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:0.78rem;">
+                    <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ccsvExcludeQuit" checked onchange="updateCustomCsvPreviewCount()"> 「辞め」顧客を除外</label>
+                    <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ccsvExcludeMailing" onchange="updateCustomCsvPreviewCount()"> 郵送代行除外フラグを除外</label>
+                </div>
+            </div>
+
+            <!-- プリセット -->
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+                <button type="button" onclick="applyCustomCsvPreset('address')" style="font-size:0.74rem;padding:4px 10px;border-radius:6px;border:1px solid #93C5FD;background:#EFF6FF;color:#1D4ED8;font-weight:700;cursor:pointer;">📮 住所録・宛名用</button>
+                <button type="button" onclick="applyCustomCsvPreset('billing')" style="font-size:0.74rem;padding:4px 10px;border-radius:6px;border:1px solid #6EE7B7;background:#ECFDF5;color:#047857;font-weight:700;cursor:pointer;">💰 締日・請求確認用</button>
+                <button type="button" onclick="applyCustomCsvPreset('all')" style="font-size:0.74rem;padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:#fff;color:var(--text-primary);font-weight:600;cursor:pointer;">✅ 全項目</button>
+                <button type="button" onclick="applyCustomCsvPreset('none')" style="font-size:0.74rem;padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:#fff;color:var(--text-secondary);font-weight:600;cursor:pointer;">🧹 全解除</button>
+            </div>
+
+            <!-- 項目チェックボックス一覧 -->
+            <div id="customCsvColumnsGrid" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(150px, 1fr));gap:6px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;margin-bottom:14px;max-height:240px;overflow-y:auto;"></div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                <div id="customCsvMatchCount" style="font-size:0.85rem;font-weight:700;color:#1D4ED8;">対象: 0件</div>
+                <div style="display:flex;gap:8px;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="closeCustomCsvModal()">キャンセル</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="executeCustomCsvExport()" style="padding:8px 18px;">📥 CSVをダウンロード</button>
+                </div>
             </div>
         </div>
     </div>
@@ -1510,8 +1588,16 @@
                 document.getElementById('custContractsSection').style.display = 'none';
             }
 
-            document.getElementById('custOverlay').classList.add('show');
+            const overlay = document.getElementById('custOverlay');
+            overlay.classList.add('show');
             lockBodyScroll();
+            const modalEl = overlay.querySelector('.cust-modal');
+            overlay.scrollTop = 0;
+            if (modalEl) modalEl.scrollTop = 0;
+            requestAnimationFrame(() => {
+                overlay.scrollTop = 0;
+                if (modalEl) modalEl.scrollTop = 0;
+            });
         }
 
         // ── 事業所カード動的生成（2-1）──
@@ -1570,6 +1656,7 @@
                     <div class="form-group"><label>👥 下請け業者</label><input type="text" class="br-subcontractor" value="${utils.escapeHtml(data.subcontractor || '')}" placeholder="業者名"></div>
                     <div style="background:#f0f4ff;padding:8px;border-radius:8px;margin:8px 0;border:1px solid #d0d8f0;">
                         <div style="font-size:0.78rem;font-weight:800;color:#1e3a5f;margin-bottom:4px;">📋 回収情報 — 一般廃棄物</div>
+                        <div style="overflow-x:auto;padding-bottom:4px;">
                         <div class="collect-header"><span>品目</span><span>区分</span><span>頻度</span><span>号車</span><span>単価</span><span>単位</span><span>備考</span><span></span></div>
                         <div class="collect-row" style="background:#EFF6FF;">
                             <span class="cr-label" style="color:#1e40af;">🟢 燃えるゴミ</span>
@@ -1611,7 +1698,7 @@
                             <input type="text" class="br-notes-cardboard" value="${utils.escapeHtml(data.notes_cardboard || '')}" placeholder="備考">
                             <span></span>
                         </div>
-                        <div class="collect-row" style="background:#FEF2F2;">
+                        <div class="collect-row" style="background:#FEF2F2;${(data.collection_other || data.vehicle_other || data.unitprice_other || data.price_other || data.notes_other) ? '' : 'display:none;'}">
                             <span class="cr-label" style="color:#991B1B;">🔸 その他</span>
                             <label class="spot-label" style="font-size:0.68rem; display:flex; align-items:center; gap:2px; cursor:pointer;" title="チェックでスポット"><input type="checkbox" class="br-spot-other" ${data.is_spot_other ? 'checked' : ''} onchange="updateEditModalGeneralWasteSummary()"> スポット</label>
                             <input type="text" class="br-freq-other" value="${utils.escapeHtml(data.collection_other || '')}" placeholder="随時">
@@ -1635,6 +1722,7 @@
                                 </div>
                             `).join('')}
                         </div>
+                        </div>
                         <button type="button" onclick="addGeneralCustomRow(this.closest('.branch-card').querySelector('.general-custom-items'))" style="font-size:0.72rem;padding:4px 10px;border-radius:6px;border:1px solid #d0d8f0;background:#f0f4ff;color:#1e3a5f;cursor:pointer;font-weight:700;margin-top:6px;width:100%;">＋ 一般品目を追加</button>
                     </div>
                     <div style="background:#faf0ff;padding:8px;border-radius:8px;margin:8px 0;border:1px solid #d8b4fe;">
@@ -1645,7 +1733,7 @@
                         <div class="industrial-header"><span></span><span>品目</span><span>区分</span><span>頻度</span><span>号車</span><span>単価</span><span>単位</span><span>備考</span><span></span></div>
                         <div class="industrial-items">
                             ${(data.industrial_items || []).map(item => `
-                                <div class="industrial-row">
+                                <div class="industrial-row" draggable="true">
                                     <div class="drag-handle" title="ドラッグして並び替え">⋮⋮</div>
                                     <input type="text" class="ind-item-name" list="industrialMasterList" value="${utils.escapeHtml(item.item_name || '')}" placeholder="品目名を選択または入力" style="font-size:0.78rem;" autocomplete="off" oninput="autoSetIndustrialUnit(this)" onchange="autoSetIndustrialUnit(this)">
                                     <label class="spot-label" style="font-size:0.68rem; display:flex; align-items:center; gap:2px; cursor:pointer;" title="チェックでスポット"><input type="checkbox" class="ind-is-spot" ${item.is_spot ? 'checked' : ''}> スポット</label>
@@ -1859,7 +1947,9 @@
         }
 
         function makeIndustrialSortable(container) {
-            if (!container || container.dataset.sortableInitialized === 'true') return;
+            if (!container) return;
+            container.querySelectorAll('.industrial-row').forEach(r => { r.draggable = true; });
+            if (container.dataset.sortableInitialized === 'true') return;
             container.dataset.sortableInitialized = 'true';
 
             let draggedItem = null;
@@ -2315,7 +2405,11 @@
             previewingCustomer = c;
 
             // 🚀 0秒表示化：即座にモーダルを開く
-            document.getElementById('previewOverlay').classList.add('show');
+            const pOv = document.getElementById('previewOverlay');
+            pOv.classList.add('show');
+            const pModal = pOv.querySelector('.cust-modal');
+            pOv.scrollTop = 0;
+            if (pModal) pModal.scrollTop = 0;
             lockBodyScroll();
 
             const fd = c.parsed_form || {};
@@ -2714,6 +2808,136 @@
             });
         }
 
+        // ── カスタムCSV出力（1顧客＝1行・項目選択式） ──
+        const CUSTOM_CSV_FIELDS = [
+            { key: 'yamabun_no', label: '山文管理番号', defaultOn: true, get: (c, fd) => fd.yamabun_management_number || '' },
+            { key: 'name', label: '会社名・屋号', defaultOn: true, get: (c) => c.name || '' },
+            { key: 'honorific', label: '敬称', defaultOn: true, get: (c, fd) => fd.honorific || '御中' },
+            { key: 'postal', label: '郵便番号', defaultOn: true, get: (c, fd) => splitPostalFromAddress(c.address || '', fd.postal_code || '').postal },
+            { key: 'address', label: '住所', defaultOn: true, get: (c, fd) => splitPostalFromAddress(c.address || '', fd.postal_code || '').address },
+            { key: 'phone', label: '電話番号', defaultOn: true, get: (c) => c.phone || '' },
+            { key: 'fax', label: 'FAX番号', defaultOn: false, get: (c, fd) => fd.fax || '' },
+            { key: 'mobile', label: '携帯番号', defaultOn: false, get: (c, fd) => fd.mobile || '' },
+            { key: 'contact', label: 'ご担当者様名', defaultOn: true, get: (c) => c.contact_person || '' },
+            { key: 'email', label: 'メールアドレス', defaultOn: false, get: (c) => c.email || '' },
+            { key: 'assigned', label: '営業担当者', defaultOn: false, get: (c) => c.assigned_user_name || '' },
+            { key: 'industry', label: '業種', defaultOn: false, get: (c, fd) => fd.industry || '' },
+            { key: 'contract_type', label: '契約区分', defaultOn: false, get: (c) => c.contract_type === 'subscription' ? '定期' : 'スポット' },
+            { key: 'payment_method', label: '支払方法', defaultOn: false, get: (c, fd) => fd.payment_method || '振込' },
+            { key: 'closing_day', label: '締日', defaultOn: true, get: (c) => c.billing_closing_day === 31 ? '月末' : (c.billing_closing_day ? c.billing_closing_day + '日' : '') },
+            { key: 'pay_due', label: '支払期日', defaultOn: false, get: (c) => {
+                const m = c.payment_due_month_offset === 0 ? '当月' : (c.payment_due_month_offset === 1 ? '翌月' : (c.payment_due_month_offset || 1) + 'ヶ月後');
+                const d = c.payment_due_day === 31 ? '末日' : (c.payment_due_day ? c.payment_due_day + '日' : '');
+                return m + d;
+            }},
+            { key: 'invoice_delivery', label: '請求書送付方法', defaultOn: false, get: (c, fd) => fd.invoice_delivery || '郵送代行' },
+            { key: 'billing_name', label: '請求先 会社名', defaultOn: false, get: (c, fd) => fd.billing_name || '' },
+            { key: 'billing_postal', label: '請求先 郵便番号', defaultOn: false, get: (c, fd) => splitPostalFromAddress(fd.billing_address || '', fd.billing_postal_code || '').postal },
+            { key: 'billing_address', label: '請求先 住所', defaultOn: false, get: (c, fd) => splitPostalFromAddress(fd.billing_address || '', fd.billing_postal_code || '').address },
+            { key: 'gw_subtotal', label: '一般サブスク合計(税抜)', defaultOn: false, get: (c, fd) => {
+                const brs = fd.branches && fd.branches.length > 0 ? fd.branches : [fd];
+                const tot = calculateCustomerGeneralWasteTotal(brs);
+                return tot.subtotal > 0 ? tot.subtotal : '';
+            }},
+            { key: 'gw_total', label: '一般サブスク合計(税込)', defaultOn: false, get: (c, fd) => {
+                const brs = fd.branches && fd.branches.length > 0 ? fd.branches : [fd];
+                const tot = calculateCustomerGeneralWasteTotal(brs);
+                return tot.total > 0 ? tot.total : '';
+            }},
+        ];
+
+        function openCustomCsvModal() {
+            const grid = document.getElementById('customCsvColumnsGrid');
+            if (grid && !grid.children.length) {
+                grid.innerHTML = CUSTOM_CSV_FIELDS.map(f => `
+                    <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;padding:5px 8px;background:#F8FAFC;border:1px solid var(--border);border-radius:6px;cursor:pointer;">
+                        <input type="checkbox" class="ccsv-col-cb" value="${f.key}" ${f.defaultOn ? 'checked' : ''}>
+                        <span>${f.label}</span>
+                    </label>
+                `).join('');
+            }
+            updateCustomCsvPreviewCount();
+            const ov = document.getElementById('customCsvOverlay');
+            ov.classList.add('show');
+            lockBodyScroll();
+            ov.scrollTop = 0;
+        }
+
+        function closeCustomCsvModal() {
+            document.getElementById('customCsvOverlay').classList.remove('show');
+            unlockBodyScroll();
+        }
+
+        function applyCustomCsvPreset(preset) {
+            const addressKeys = new Set(['yamabun_no', 'name', 'honorific', 'postal', 'address', 'phone', 'contact', 'closing_day']);
+            const billingKeys = new Set(['yamabun_no', 'name', 'assigned', 'contract_type', 'payment_method', 'closing_day', 'pay_due', 'invoice_delivery', 'billing_name', 'billing_postal', 'billing_address', 'gw_subtotal', 'gw_total']);
+            document.querySelectorAll('.ccsv-col-cb').forEach(cb => {
+                if (preset === 'all') cb.checked = true;
+                else if (preset === 'none') cb.checked = false;
+                else if (preset === 'address') cb.checked = addressKeys.has(cb.value);
+                else if (preset === 'billing') cb.checked = billingKeys.has(cb.value);
+            });
+        }
+
+        function getFilteredCustomersForCustomCsv() {
+            const closing = document.getElementById('ccsvClosing')?.value || 'all';
+            const pay = document.getElementById('ccsvPayment')?.value || 'all';
+            const contract = document.getElementById('ccsvContract')?.value || 'all';
+            const exQuit = document.getElementById('ccsvExcludeQuit')?.checked;
+            const exMailing = document.getElementById('ccsvExcludeMailing')?.checked;
+            const oneYearAgo = Date.now() - 365 * 24 * 60 * 60 * 1000;
+
+            return (allCustomers || []).filter(c => {
+                const fd = c.parsed_form || {};
+                if (closing !== 'all' && String(c.billing_closing_day || 31) !== String(closing)) return false;
+                if (pay !== 'all' && (fd.payment_method || '振込') !== pay) return false;
+                if (contract !== 'all' && (c.contract_type || 'spot') !== contract) return false;
+                if (exQuit && fd.status_quit_date && new Date(fd.status_quit_date).getTime() > oneYearAgo) return false;
+                if (exMailing && fd.exclude_from_mailing) return false;
+                return true;
+            });
+        }
+
+        function updateCustomCsvPreviewCount() {
+            const list = getFilteredCustomersForCustomCsv();
+            const el = document.getElementById('customCsvMatchCount');
+            if (el) el.textContent = `対象: ${list.length}件`;
+        }
+
+        function executeCustomCsvExport() {
+            const selectedKeys = Array.from(document.querySelectorAll('.ccsv-col-cb:checked')).map(cb => cb.value);
+            if (selectedKeys.length === 0) {
+                alert('出力する項目を1つ以上チェックしてください');
+                return;
+            }
+            const fields = CUSTOM_CSV_FIELDS.filter(f => selectedKeys.includes(f.key));
+            const list = getFilteredCustomersForCustomCsv();
+            if (list.length === 0) {
+                alert('条件に一致する顧客データがありません');
+                return;
+            }
+            const rows = [fields.map(f => f.label)];
+            list.forEach(c => {
+                const fd = c.parsed_form || {};
+                rows.push(fields.map(f => f.get(c, fd)));
+            });
+            const csvContent = '\uFEFF' + rows.map(r => r.map(cell => {
+                const str = String(cell ?? '').replace(/"/g, '""');
+                return /[",\r\n]/.test(str) ? `"${str}"` : str;
+            }).join(',')).join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const now = new Date();
+            const dateStr = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+            a.download = `顧客一覧_カスタム_${dateStr}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            closeCustomCsvModal();
+            showToast(`📥 ${list.length}件のカスタムCSVを出力しました`);
+        }
+
         // ── 顧客マスタ CSV出力 ──
         function exportCustomerMasterCSV() {
             if (!allCustomers || allCustomers.length === 0) {
@@ -3056,6 +3280,49 @@
                 form_data: JSON.stringify(formData)
             };
             if (!body.name) { alert('顧客名を入力してください'); return; }
+
+            // ── 顧客重複チェック（強制ブロックせず警告確認を表示） ──
+            const normNameFn = (str) => String(str || '')
+                .replace(/[\s　]/g, '')
+                .replace(/株式会社|有限会社|合同会社|\(株\)|（株）|㈱|\(有\)|（有）|㈲/g, '')
+                .toLowerCase();
+            const myNum = (formData.yamabun_management_number || '').trim();
+            const myNormName = normNameFn(body.name);
+            const dupByNum = [];
+            const dupByName = [];
+            (allCustomers || []).forEach(other => {
+                if (editingId && String(other.id) === String(editingId)) return;
+                const ofd = other.parsed_form || {};
+                const oNum = String(ofd.yamabun_management_number || '').trim();
+                if (myNum && oNum && myNum === oNum) {
+                    dupByNum.push(other);
+                    return;
+                }
+                if (myNormName && myNormName.length >= 2) {
+                    const oNorm = normNameFn(other.name || '');
+                    if (oNorm && (oNorm === myNormName || oNorm.includes(myNormName) || myNormName.includes(oNorm))) {
+                        dupByName.push(other);
+                    }
+                }
+            });
+            if (dupByNum.length > 0 || dupByName.length > 0) {
+                const lines = [];
+                if (dupByNum.length > 0) {
+                    lines.push('【❗ 管理番号が重複している顧客】');
+                    dupByNum.slice(0, 5).forEach(d => {
+                        lines.push(`  ・[${d.parsed_form?.yamabun_management_number || ''}] ${d.name}${d.address ? '（' + d.address + '）' : ''}`);
+                    });
+                }
+                if (dupByName.length > 0) {
+                    lines.push('【⚠️ 同じ・似た名称の顧客が既に存在します】');
+                    dupByName.slice(0, 5).forEach(d => {
+                        const n = d.parsed_form?.yamabun_management_number ? `[${d.parsed_form.yamabun_management_number}] ` : '';
+                        lines.push(`  ・${n}${d.name}${d.address ? '（' + d.address + '）' : ''}`);
+                    });
+                }
+                const msg = `重複の可能性がある顧客が見つかりました。\n\n${lines.join('\n')}\n\n別拠点・新規としてこのまま${editingId ? '更新' : '登録'}してもよろしいですか？\n（確認する場合は「キャンセル」を押してください）`;
+                if (!confirm(msg)) return;
+            }
             try {
                 if (editingId) {
                     await RyubeeAPI.updateCustomer(editingId, body);

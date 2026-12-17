@@ -1,5 +1,5 @@
-// Ryu兵衛 for 山文 — Service Worker (v13: キャッシュ不整合・白画面防止強化)
-const CACHE_NAME = 'ryubee-yamabun-v13';
+// Ryu兵衛 for 山文 — Service Worker (v14: キャッシュ不整合・白画面防止強化)
+const CACHE_NAME = 'ryubee-yamabun-v14';
 const PRECACHE_URLS = [
     './',
     './index.html',

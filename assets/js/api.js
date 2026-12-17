@@ -976,3 +976,179 @@ const RyubeeAPI = {
 
 // グローバルに公開
 window.RyubeeAPI = RyubeeAPI;
+
+
+// ── 全画面共通：ログインユーザー表示 ＆ ログアウト／アカウント切替 UI ──
+(function initRyubeeAccountSwitcher() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const pageName = (location.pathname.split('/').pop() || '').toLowerCase();
+  if (pageName === 'login.html' || pageName === 'contract-form.html' || pageName === 'invoice.html') return;
+
+  function injectStyles() {
+    if (document.getElementById('ryubee-account-switcher-style')) return;
+    const style = document.createElement('style');
+    style.id = 'ryubee-account-switcher-style';
+    style.textContent = `
+      .ryubee-user-bar-mobile {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 14px;
+        background: #0F172A;
+        color: #F8FAFC;
+        font-size: 0.78rem;
+        flex-shrink: 0;
+        z-index: 250;
+      }
+      .ryubee-user-bar-mobile .rub-info {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ryubee-user-bar-mobile .rub-btn {
+        background: rgba(255,255,255,0.14);
+        color: #fff;
+        border: 1px solid rgba(255,255,255,0.25);
+        border-radius: 6px;
+        padding: 3px 10px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .ryubee-user-bar-mobile .rub-btn:hover { background: rgba(255,255,255,0.25); }
+
+      .ryubee-sidebar-account {
+        display: none;
+      }
+      @media (min-width: 768px) {
+        .ryubee-user-bar-mobile { display: none !important; }
+        .ryubee-sidebar-account {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          margin-top: auto;
+          padding: 12px;
+          background: #F8FAFC;
+          border: 1px solid #E2E8F0;
+          border-radius: 12px;
+          font-size: 0.78rem;
+          color: #1E293B;
+        }
+        .ryubee-sidebar-account .rsa-name {
+          font-weight: 800;
+          font-size: 0.85rem;
+          color: #0F172A;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          word-break: break-all;
+        }
+        .ryubee-sidebar-account .rsa-email {
+          font-size: 0.7rem;
+          color: #64748B;
+          word-break: break-all;
+        }
+        .ryubee-sidebar-account .rsa-btn {
+          width: 100%;
+          padding: 6px 8px;
+          border-radius: 8px;
+          border: 1px solid #CBD5E1;
+          background: #fff;
+          color: #DC2626;
+          font-size: 0.75rem;
+          font-weight: 700;
+          cursor: pointer;
+          text-align: center;
+          transition: background 0.15s;
+        }
+        .ryubee-sidebar-account .rsa-btn:hover {
+          background: #FEF2F2;
+          border-color: #FCA5A5;
+        }
+      }
+      @media print {
+        .ryubee-user-bar-mobile, .ryubee-sidebar-account, .ryubee-float-account {
+          display: none !important;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function handleAccountSwitch() {
+    const u = RyubeeAPI.currentUser();
+    const label = u ? (u.name || u.email || '現在のアカウント') : '現在のアカウント';
+    if (confirm(`現在「${label}」でログイン中です。\nログアウトして別のアカウントに切り替えますか？`)) {
+      RyubeeAPI.authLogout();
+    }
+  }
+
+  function renderAccountUI(user) {
+    if (!localStorage.getItem('ryubee_token')) return;
+    injectStyles();
+    const displayName = (user && (user.name || user.email)) || 'ログイン中';
+    const email = (user && user.email) || '';
+    const roleLabel = (user && user.role === 'admin') ? '管理者' : 'スタッフ';
+
+    // 1. モバイル用スリムバー（body最上部に配置）
+    let mobileBar = document.getElementById('ryubee-account-switcher-init');
+    if (!mobileBar) {
+      mobileBar = document.createElement('div');
+      mobileBar.id = 'ryubee-account-switcher-init';
+      mobileBar.className = 'ryubee-user-bar-mobile';
+      document.body.insertBefore(mobileBar, document.body.firstChild);
+    }
+    mobileBar.innerHTML = `
+      <div class="rub-info">
+        <span>👤</span>
+        <strong>${String(displayName).replace(/</g, '&lt;')}</strong>
+        <span style="opacity:0.7;font-size:0.68rem;">(${roleLabel})</span>
+      </div>
+      <button type="button" class="rub-btn" id="rubSwitchBtn">🔄 切替 / ログアウト</button>
+    `;
+    const mBtn = mobileBar.querySelector('#rubSwitchBtn');
+    if (mBtn) mBtn.onclick = handleAccountSwitch;
+
+    // 2. PCサイドバー（.bottom-nav）があればその下部に常設、なければ右上フローティング
+    const nav = document.querySelector('nav.bottom-nav');
+    if (nav) {
+      let card = nav.querySelector('.ryubee-sidebar-account');
+      if (!card) {
+        card = document.createElement('div');
+        card.className = 'ryubee-sidebar-account';
+        nav.appendChild(card);
+      }
+      card.innerHTML = `
+        <div class="rsa-name"><span>👤</span><span>${String(displayName).replace(/</g, '&lt;')}</span></div>
+        ${email && email !== displayName ? `<div class="rsa-email">${String(email).replace(/</g, '&lt;')}</div>` : ''}
+        <div style="font-size:0.68rem;color:#475569;background:#E2E8F0;padding:2px 6px;border-radius:4px;align-self:flex-start;font-weight:700;">${roleLabel}</div>
+        <button type="button" class="rsa-btn" id="rsaSwitchBtn">🔄 担当者切替 / ログアウト</button>
+      `;
+      const sBtn = card.querySelector('#rsaSwitchBtn');
+      if (sBtn) sBtn.onclick = handleAccountSwitch;
+    } else {
+      // .bottom-nav がないページではモバイルバーをPCでも表示
+      mobileBar.style.setProperty('display', 'flex', 'important');
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', async () => {
+    if (!localStorage.getItem('ryubee_token')) return;
+    const cached = RyubeeAPI.currentUser();
+    renderAccountUI(cached);
+    // ユーザー名が未取得または最新確認のため /v1/auth/me を非同期取得
+    try {
+      const me = await RyubeeAPI.authMe();
+      if (me && (me.id || me.email || me.name)) {
+        localStorage.setItem('ryubee_user', JSON.stringify(me));
+        renderAccountUI(me);
+      }
+    } catch (e) { /* 通信エラー時はキャッシュ表示を維持 */ }
+  });
+})();
